@@ -41,9 +41,9 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-### Enable live Gemini — secure proxy (recommended)
+### Enable live Gemini — secure proxy (**required for real AI — proxy-only**)
 
-The API key lives **on the server**, never in the browser bundle:
+There is **no direct browser-key path** in the code: the browser never holds `GEMINI_API_KEY` and never calls Google. It POSTs to a same-origin proxy (`/api/gemini`); locally Vite forwards that path to the proxy on `:8787` (see `vite.config.ts`), which also keeps the strict CSP (`connect-src 'self'`) happy.
 
 1. Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
 2. Start the proxy with the key in its environment:
@@ -53,21 +53,14 @@ $env:GEMINI_API_KEY = "your_key_here"
 npm run dev:proxy   # http://localhost:8787  (GET /api/health to verify)
 ```
 
-3. Point the frontend at it in `.env.local` (copy from `.env.example`):
+3. Copy `.env.example` to `.env.local` — `VITE_GEMINI_PROXY_URL=/api/gemini` is already the right value for both local dev and production.
+4. Run both together with `npm run dev:full` — the header pill flips to **“Live • Gemini AI”**.
 
-```text
-VITE_GEMINI_PROXY_URL=http://localhost:8787/api/gemini
-```
-
-4. Run both together with `npm run dev:full`, or restart `npm run dev` — the header pill flips to **“Live • Gemini AI”**.
-
-> **Deploying:** on Vercel, set `GEMINI_API_KEY` in Project → Settings → Environment Variables and deploy `api/gemini.mjs` as a serverless function; set `VITE_GEMINI_PROXY_URL=/api/gemini` in the frontend build. Other hosts: run `api/server.mjs` anywhere `node` runs.
+> **Deploying (Vercel):** set `GEMINI_API_KEY` in Project → Settings → Environment Variables, deploy — `api/gemini.mjs` becomes the same-origin `/api/gemini` function and `vercel.json` adds the security headers. Optional: set `ALLOWED_ORIGINS` to your deployed origin to lock cross-origin calls down. Other hosts: run `api/server.mjs` anywhere `node` runs and point `VITE_GEMINI_PROXY_URL` at it.
 >
-> **Legacy direct mode:** setting `VITE_GEMINI_API_KEY` still works for quick local demos, but the key is embedded in the JS bundle — restrict it in AI Studio and prefer the proxy everywhere else.
->
-> Without any key the app still works end-to-end on the built-in demo engine (labelled in UI). **Never commit `.env.local`** — it's git-ignored.
+> Without the proxy the app still works end-to-end on the built-in demo engine (labelled in UI). **Never commit `.env.local`** — it's git-ignored.
 
-The proxy also enforces: image MIME allowlist (JPEG/PNG/WebP/GIF), ~8 MB body cap, 30 req/min/IP rate limit, 4000-char text cap, 30 s upstream timeout, allowlisted categories/urgency, and it strips model-returned phone numbers before they ever reach the UI.
+The proxy also enforces: **origin allowlist** (`ALLOWED_ORIGINS`, unset = dev-open), security headers on every response (`nosniff`, `DENY` framing, `no-referrer`, `Cache-Control: no-store`), image MIME allowlist (JPEG/PNG/WebP/GIF — anything else is rejected with 400), ~8 MB body cap enforced *during streaming*, 30 req/min/IP sliding-window rate limit, 4000-char text cap, 30 s upstream timeout, allowlisted categories/urgency/length caps via `sanitize()`, and it strips model-returned phone numbers before they ever reach the UI. Upstream error details are never forwarded — failures return a generic body plus `fallback: 'demo-engine'`.
 
 ## Scripts
 
@@ -75,7 +68,9 @@ The proxy also enforces: image MIME allowlist (JPEG/PNG/WebP/GIF), ~8 MB body ca
 npm run dev        # develop (frontend)
 npm run dev:proxy  # Gemini proxy on :8787 (needs GEMINI_API_KEY)
 npm run dev:full   # both, together
-npm test           # vitest — engine, Gemini guardrails, UI interactions
+npm test           # vitest — engine, Gemini guardrails, proxy, UI interactions
+npm run lint       # ESLint (typescript-eslint + react-hooks)
+npm run typecheck  # strict tsc, no emit
 npm run build      # type-check + production build
 npm run preview    # preview the build
 ```
@@ -84,31 +79,43 @@ npm run preview    # preview the build
 
 ```
 src/
-  gemini.ts        Gemini client — calls the proxy (or legacy direct key),
-                   normalises/validates model output, verified-number enforcement,
+  gemini.ts        Gemini client — PROXY ONLY (no key, no direct path): calls the
+                   same-origin proxy, normalises/validates model output,
+                   rebuilds call lists from the verified directory,
                    graceful fallback to the demo engine
   demoEngine.ts    Local rule-based triage (English + Hindi keywords) —
                    honest fallback, clearly labelled "Demo engine"
+  hooks.ts         useImageUpload / useVoiceInput / useGeolocation / speak —
+                   input behaviours extracted from the panel, each unit-testable
   resources.ts     Verified Indian emergency/support directory (single source of truth)
   store.ts         localStorage persistence + seeded demo reports
+  utils.ts         Urgency metadata, timeAgo, date formatting
+  types.ts         Shared Analysis / ReportRecord / Resource types
   components/
-    AnalyzePanel.tsx   Text / Image / Voice inputs → analysis result, plan, call list
-    ReportsBoard.tsx   Filter/search/star/status, focus-trapped modal, shareable print-ready reports
-    ResourcesGrid.tsx  Searchable verified help directory
+    AnalyzePanel.tsx   Text / Image / Voice inputs (APG tabs: roving tabindex,
+                       Arrow/Home/End keys, labelled tabpanels) → analysis
+    LatestResult.tsx   Memoised result card — urgency banner, tick-off plan,
+                       verified call buttons, read-aloud/WhatsApp/go-to-reports
+    ReportsBoard.tsx   Filter/search/star/status, focus-trapped modal, shareable print-ready reports (lazy-loaded)
+    ResourcesGrid.tsx  Searchable verified help directory (lazy-loaded)
     SosBar.tsx         One-tap SOS tiles + live impact dashboard
-  App.tsx          Shell, nav, emergency-first disclaimer
+  App.tsx          Shell, nav, emergency-first disclaimer; Reports/Resources code-split
 api/
-  server.mjs       Gemini proxy (local node server): rate-limit, size/MIME caps,
-                   timeout, output sanitisation, no key leakage upstream/downstream
+  server.mjs       Gemini proxy (local node server): origin allowlist, security
+                   headers, rate-limit, streaming size cap, MIME rejection,
+                   timeout, output sanitisation, no upstream-detail leakage.
+                   handleAnalyze accepts injected deps for tests.
   gemini.mjs       Vercel serverless wrapper over the same logic
+  server.test.mjs  Proxy unit + integration tests (sanitize, rate limiter,
+                   origin/CORS, full request lifecycle with stubbed upstream)
 ```
 
 **Design decisions worth noting in judging:**
 - **Safety over spectacle:** 112 is always first; disclaimers are on the analyse view *and* every report; AI output is framed as triage, not fact.
-- **No hallucinated contacts:** model numbers are discarded twice — stripped by the proxy *and* rebuilt client-side from the verified directory (covered by tests).
-- **Key stays server-side:** the recommended setup never ships `GEMINI_API_KEY` to the browser; the proxy is rate-limited and size-capped.
+- **No hallucinated contacts:** model numbers are discarded twice — stripped by the proxy *and* rebuilt client-side from the verified directory (covered by tests on both sides).
+- **Key stays server-side — structurally, not by convention:** there is no browser key path in the code at all; the browser only talks to the same-origin proxy, so the CSP can be `connect-src 'self'`.
 - **Works offline-ish:** demo engine + localStorage mean the prototype never dead-ends during a live demo if Wi-Fi/key fails.
-- **Accessible:** skip-link, labelled controls, `aria-live` results, visible focus, ≥44px targets, focus-trapped modal with focus return, `prefers-reduced-transparency` + no-`backdrop-filter` fallbacks, dark-on-light contrast throughout.
+- **Accessible:** skip-link, labelled controls, `aria-live` results, visible focus, ≥44px targets, **APG tabs pattern** with full keyboard support, focus-trapped modal with focus return, `prefers-reduced-motion`/`prefers-reduced-transparency`/`forced-colors` (Windows High Contrast) support, no-`backdrop-filter` fallbacks, WCAG-AA text tokens over the glass.
 
 ## Screenshots
 
@@ -124,12 +131,12 @@ Checked against the six Hack2Skill submission parameters:
 
 | Parameter | Evidence in this repo |
 |---|---|
-| **Code Quality** | Strict TypeScript (`strict` + `noUnusedLocals/Parameters`), modules split by responsibility (engine / Gemini client+proxy / verified directory / store / 4 components), zero `console.*`/`TODO` debt, reusable glass design tokens, dead hero CSS removed |
-| **Security** | Key server-side via proxy (`GEMINI_API_KEY`, never `VITE_*` in the recommended path), proxy rate-limit + MIME/size caps, model phone numbers stripped at proxy *and* rebuilt from verified list client-side, zero `dangerouslySetInnerHTML`/`eval`, image uploads validated (type + 8 MB), CSP meta (no inline scripts, `frame-ancestors 'none'`), `rel="noreferrer"` on external WhatsApp link |
-| **Efficiency** | Production build **219 KB / 69 KB gzip**, single CSS file (24 KB), no backend round-trips for demo mode, `localStorage`-only persistence, static deploy anywhere |
-| **Testing** | Vitest + Testing Library + user-event: engine triage (incl. Hindi), Gemini normalisation/trust-boundary, no-key fallback, AnalysePanel (empty guard, flood flow, checklist, draft, GPS, image validation), ReportsBoard (filter/search/star/status/delete, focus-trapped modal), ResourcesGrid (filter/search/verified tel: links), App shell + SOS — plus a CI proxy smoke test (`.github/workflows/ci.yml`) |
-| **Accessibility** | Skip-link, labelled controls, `aria-live`/`role="alert"`/`role="status"` regions, focus-visible rings, ≥44px interactive targets, focus-trapped dialogs with focus return + scroll lock, keyboard-focusable file input, `prefers-reduced-transparency` + no-`backdrop-filter` fallbacks, dark-on-light contrast |
-| **Problem Statement Alignment** | Direct map to the brief: smart text/image/voice input → Gemini triage + urgency → step-by-step planner → verified resource connection → shareable structured reports → Hindi/English; the exact flood scenario is a one-tap example |
+| **Code Quality** | Strict TypeScript (`strict` + `noUnusedLocals/Parameters`), **ESLint gate in CI** (typescript-eslint + react-hooks, `npm run lint`), responsibility-split modules (`demoEngine` / proxy-only `gemini` client / verified directory / `store` / `utils` / `hooks` / presentational components), injectable proxy deps for testability, zero `console.*`/`TODO` debt |
+| **Security** | Browser **cannot** call Gemini directly — proxy-only code path, key server-side only (`GEMINI_API_KEY`, never `VITE_*`); proxy: origin allowlist, security headers on every response, streaming body cap, MIME rejection, rate limit, **generic sanitised errors (upstream details never forwarded)**; model phone numbers stripped at proxy *and* rebuilt from verified list client-side; zero `dangerouslySetInnerHTML`/`eval`; uploads validated (type + 8 MB) *before* read; tight CSP meta (`connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `vercel.json` headers, `rel="noreferrer"` on external WhatsApp link; `.env*` git-ignored (example committed) |
+| **Efficiency** | ReportsBoard + ResourcesGrid **code-split** with `React.lazy` + `Suspense` (smaller first paint; exact chunk sizes in the latest build log), result card `memo()`-ised, single CSS file, no backend round-trips for demo mode, `localStorage`-only persistence, static deploy anywhere |
+| **Testing** | Vitest + Testing Library + user-event across **8 suites**: engine triage (all 8 categories, Hindi/Hinglish, verified-number invariants), store (seed-once, roundtrip, corrupt-storage fallback), utils (`timeAgo` buckets, date formats, metadata), Gemini normalisation/trust-boundary + proxy-configured/fallback client paths, **APG tabs keyboard tests**, AnalysePanel (empty guard, flood flow, checklist, draft, GPS, image validation), ReportsBoard (filter/search/star/status/delete, focus-trapped modal), ResourcesGrid (filter/search/verified `tel:` links), App shell + SOS, and the **Node-side proxy suite** (`sanitize`, `parseModelJson`, rate limiter, origin/CORS, full `handleAnalyze` lifecycle with stubbed upstream: 400/403-free dev paths/405/413/429/502/503) — plus CI lint + proxy smoke test |
+| **Accessibility** | Skip-link, labelled controls, `aria-live`/`role="alert"`/`role="status"` regions, **APG tabs pattern** (roving tabindex, Arrow/Home/End, panel wiring), focus-visible rings, ≥44px targets (incl. nav buttons and the visually-hidden file input), focus-trapped dialogs with focus return + scroll lock, `prefers-reduced-motion`, `prefers-reduced-transparency` and `forced-colors` (Windows High Contrast) blocks, no-`backdrop-filter` fallback, AA-contrast text tokens over glass |
+| **Problem Statement Alignment** | Direct map to the brief: smart text/image/voice input → Gemini triage + urgency → step-by-step planner → verified resource connection → shareable structured reports → Hindi/English; the exact flood scenario is a one-tap example, a seeded report, and a test |
 
 ## Tech stack
 

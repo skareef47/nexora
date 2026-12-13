@@ -116,3 +116,65 @@ describe('AnalyzePanel — image validation', () => {
     await flush();
   });
 });
+
+describe('AnalyzePanel — APG tabs pattern', () => {
+  it('wires tabs to tabpanels with roving tabindex; only the active panel is visible', async () => {
+    const { container } = renderPanel();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+
+    const textTab = screen.getByRole('tab', { name: /^Text$/ });
+    const imageTab = screen.getByRole('tab', { name: /Image \/ Screenshot/i });
+    const voiceTab = screen.getByRole('tab', { name: /^Voice$/ });
+
+    expect(textTab).toHaveAttribute('aria-selected', 'true');
+    expect(textTab).toHaveAttribute('tabindex', '0');
+    expect(imageTab).toHaveAttribute('tabindex', '-1');
+    expect(voiceTab).toHaveAttribute('tabindex', '-1');
+    expect(textTab).toHaveAttribute('aria-controls', 'panel-text');
+    expect((container.querySelector('#panel-text') as HTMLElement).hidden).toBe(false);
+    expect((container.querySelector('#panel-image') as HTMLElement).hidden).toBe(true);
+    expect((container.querySelector('#panel-voice') as HTMLElement).hidden).toBe(true);
+
+    await userEvent.click(imageTab);
+    expect(imageTab).toHaveAttribute('aria-selected', 'true');
+    expect(imageTab).toHaveAttribute('tabindex', '0');
+    expect((container.querySelector('#panel-image') as HTMLElement).hidden).toBe(false);
+    expect((container.querySelector('#panel-text') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('Arrow keys move selection + focus with wrap-around; Home/End jump', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const textTab = screen.getByRole('tab', { name: /^Text$/ });
+    const imageTab = screen.getByRole('tab', { name: /Image \/ Screenshot/i });
+    const voiceTab = screen.getByRole('tab', { name: /^Voice$/ });
+
+    textTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(imageTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(imageTab);
+
+    await user.keyboard('{ArrowRight}');
+    expect(voiceTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(voiceTab);
+
+    // wraps past the end back to Text
+    await user.keyboard('{ArrowRight}');
+    expect(textTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(textTab);
+
+    // ArrowLeft wraps backwards to Voice
+    await user.keyboard('{ArrowLeft}');
+    expect(voiceTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(voiceTab);
+
+    await user.keyboard('{Home}');
+    expect(textTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(textTab);
+
+    await user.keyboard('{End}');
+    expect(voiceTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(voiceTab);
+  });
+});

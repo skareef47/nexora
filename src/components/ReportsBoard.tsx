@@ -44,7 +44,8 @@ export default function ReportsBoard({ reports, onUpdate, notify }: Props) {
         ) ?? [],
       ).filter((el) => !el.hasAttribute('disabled'));
     const first = focusables()[0];
-    (modalRef.current?.querySelector('[data-autofocus]') as HTMLElement | null)?.focus() ?? first?.focus();
+    const autofocusTarget = (modalRef.current?.querySelector('[data-autofocus]') as HTMLElement | null) ?? first;
+    autofocusTarget?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpenId(null); return; }

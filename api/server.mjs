@@ -5,61 +5,125 @@ import { randomUUID } from 'node:crypto';
  * Nexora Gemini proxy — keeps GEMINI_API_KEY on the server.
  *
  * Run locally:  npm run dev:proxy     (port 8787)
- * Or deploy as a serverless function: see api/gemini.mjs (Vercel) and
- * DEPLOYMENT in README.md. Never expose the key in a VITE_* variable.
+ * Or deploy as a serverless function: see api/gemini.mjs (Vercel).
+ * The key is read ONLY from the server environment — never from a VITE_*
+ * variable, and never from the request body.
  */
 
 const KEY = (process.env.GEMINI_API_KEY || '').trim();
 const MODEL = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim() || 'gemini-2.0-flash';
 const PORT = Number(process.env.PORT || 8787);
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024; // ~8 MB image as base64 + headroom
-const RATE_LIMIT = 30; // requests per IP per minute
-const hits = new Map();
+export const MAX_BODY_BYTES = 10 * 1024 * 1024; // ~8 MB image as base64 + headroom
+export const RATE_LIMIT = 30; // requests per IP per minute
+export const RATE_WINDOW_MS = 60_000;
+export const MIME_ALLOWLIST = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
-const MIME_ALLOWLIST = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+/** Allowed browser origins. `*` in dev only when ALLOWED_ORIGINS is unset. */
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
-function isRateLimited(ip) {
-  const now = Date.now();
-  const windowStart = now - 60_000;
-  const list = (hits.get(ip) || []).filter((t) => t > windowStart);
-  list.push(now);
-  hits.set(ip, list);
-  return list.length > RATE_LIMIT;
+/**
+ * Cross-origin requests are refused unless the Origin is allowlisted.
+ * Non-browser clients (no Origin) are allowed — the rate limit, body caps
+ * and the surface above are the abuse controls there.
+ */
+export function originAllowed(req) {
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string' || !origin) return true;
+  if (ALLOWED_ORIGINS.length === 0) return true; // dev convenience, documented
+  return ALLOWED_ORIGINS.includes(origin);
 }
 
-function send(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+export function corsHeaders(req) {
+  const origin = req.headers.origin;
+  return {
+    'Access-Control-Allow-Origin':
+      ALLOWED_ORIGINS.length && typeof origin === 'string' && ALLOWED_ORIGINS.includes(origin)
+        ? origin
+        : '*',
+    Vary: 'Origin',
+  };
+}
+
+export function securityHeaders(res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+/** In-memory sliding-window rate limiter, keyed by IP. Exported for tests. */
+export function makeRateLimiter(limit = RATE_LIMIT, windowMs = RATE_WINDOW_MS, now = () => Date.now()) {
+  const hits = new Map();
+  const prune = () => {
+    const cutoff = now() - windowMs;
+    for (const [ip, list] of hits) {
+      const kept = list.filter((t) => t > cutoff);
+      if (kept.length) hits.set(ip, kept);
+      else hits.delete(ip);
+    }
+  };
+  return function isRateLimited(ip) {
+    prune();
+    const at = now();
+    const list = hits.get(ip) || [];
+    list.push(at);
+    hits.set(ip, list);
+    return list.length > limit;
+  };
+}
+
+export function isRateLimitedFactory() {
+  return makeRateLimiter();
+}
+
+function send(res, status, body, extraHeaders = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/json', ...extraHeaders });
   res.end(JSON.stringify(body));
 }
 
-function clientIp(req) {
+export function clientIp(req) {
   const fwd = req.headers['x-forwarded-for'];
   if (typeof fwd === 'string' && fwd) return fwd.split(',')[0].trim();
   return req.socket.remoteAddress || 'unknown';
 }
 
-export async function handleAnalyze(req, res) {
+const safeError = (message) => ({ error: message, fallback: 'demo-engine' });
+
+export async function handleAnalyze(req, res, deps = {}) {
+  const rateLimited = deps.isRateLimited || defaultLimiter;
+  const fetchFn = deps.fetchFn || fetch;
+  const apiKey = deps.apiKey ?? KEY;
+  const cors = corsHeaders(req);
+
+  securityHeaders(res);
+  for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Access-Control-Max-Age': '86400',
     });
     return res.end();
   }
-  if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed' });
-  if (!KEY) return send(res, 503, { error: 'Gemini key not configured on server (set GEMINI_API_KEY).' });
+  if (req.method !== 'POST') return send(res, 405, safeError('Method not allowed'));
+  if (!originAllowed(req)) return send(res, 403, safeError('Origin not allowed.'));
+  if (!apiKey) return send(res, 503, safeError('Gemini is not configured on the server. The app is using the local demo engine.'));
 
   const ip = clientIp(req);
-  if (isRateLimited(ip)) return send(res, 429, { error: 'Too many requests — please wait a minute.' });
+  if (rateLimited(ip)) return send(res, 429, safeError('Too many requests — please wait a minute.'));
 
+  // Read the body with a hard cap enforced DURING streaming.
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY_BYTES) return send(res, 413, { error: 'Request too large (max ~8 MB image).' });
+    if (size > MAX_BODY_BYTES) return send(res, 413, safeError('Request too large (max ~8 MB image).'));
     chunks.push(chunk);
   }
 
@@ -67,52 +131,58 @@ export async function handleAnalyze(req, res) {
   try {
     body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
   } catch {
-    return send(res, 400, { error: 'Invalid JSON body.' });
+    return send(res, 400, safeError('Invalid JSON body.'));
   }
 
   const text = typeof body.text === 'string' ? body.text.slice(0, 4000) : '';
   const image = body.image && typeof body.image === 'object' ? body.image : null;
-  if (!text.trim() && !image) return send(res, 400, { error: 'Empty report — send text and/or an image.' });
+  if (!text.trim() && !image) return send(res, 400, safeError('Empty report — send text and/or an image.'));
 
   const parts = [{ text: buildPrompt(text) }];
   if (image) {
-    const mimeType = MIME_ALLOWLIST.has(image.mimeType) ? image.mimeType : 'image/jpeg';
+    const mimeType = MIME_ALLOWLIST.has(image.mimeType) ? image.mimeType : null;
+    if (!mimeType) return send(res, 400, safeError('Unsupported image type. Use JPG, PNG, WebP or GIF.'));
     const data = typeof image.data === 'string' ? image.data : '';
-    if (!data) return send(res, 400, { error: 'Image data missing.' });
+    if (!data) return send(res, 400, safeError('Image data missing.'));
     parts.push({ inline_data: { mime_type: mimeType, data } });
   }
 
-  const upstream = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(KEY)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
-      }),
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
+  let upstream;
+  try {
+    upstream = await fetchFn(
+      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+        }),
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+  } catch {
+    return send(res, 502, safeError('Could not reach the analysis service. The app will fall back to the local demo engine.'));
+  }
 
   if (!upstream.ok) {
     // Never forward upstream body/headers — they can contain quota/key details.
-    return send(res, 502, { error: `Gemini API error (${upstream.status}). The app will fall back to the local demo engine.` });
+    return send(res, 502, safeError('Analysis service error. The app will fall back to the local demo engine.'));
   }
-
-  const payload = await upstream.json();
-  const raw =
-    payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
 
   let parsed;
   try {
+    const payload = await upstream.json();
+    const raw = payload.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     parsed = parseModelJson(raw);
   } catch {
-    return send(res, 502, { error: 'Model returned unreadable output. The app will fall back to the local demo engine.' });
+    return send(res, 502, safeError('Model returned unreadable output. The app will fall back to the local demo engine.'));
   }
 
   return send(res, 200, { analysis: sanitize(parsed), requestId: randomUUID() });
 }
+
+const defaultLimiter = makeRateLimiter();
 
 export function parseModelJson(raw) {
   const fenced = String(raw).replace(/```json|```/g, '').trim();
@@ -184,12 +254,21 @@ ${text || '(image only — describe what you see and triage it)'}`;
 
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
   const server = createServer((req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    if (req.url === '/api/health') return send(res, 200, { ok: true, geminiConfigured: Boolean(KEY), model: MODEL });
+    if (req.url === '/api/health') {
+      securityHeaders(res);
+      for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
+      return send(res, 200, { ok: true, geminiConfigured: Boolean(KEY), model: MODEL });
+    }
     if (req.url === '/api/gemini') {
-      handleAnalyze(req, res).catch(() => send(res, 500, { error: 'Proxy error. The app will fall back to the local demo engine.' }));
+      handleAnalyze(req, res).catch(() => {
+        if (!res.headersSent) {
+          securityHeaders(res);
+          send(res, 500, safeError('Proxy error. The app will fall back to the local demo engine.'));
+        }
+      });
       return;
     }
+    securityHeaders(res);
     return send(res, 404, { error: 'Not found. POST /api/gemini or GET /api/health.' });
   });
   server.listen(PORT, () => {

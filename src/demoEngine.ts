@@ -148,7 +148,7 @@ export function analyzeLocally(rawText: string, imageDescription?: string): Anal
     originalText: text,
     language: detectLanguage(text),
     headline: headlineMap[best.category],
-    summary: `Demo-engine analysis (add a Gemini key in .env.local for full AI). Category: ${best.category}. Key risks: ${best.risks[0]} Immediate needs identified: ${best.needs.join('; ')}. First contacts: ${resources.slice(0, 3).map((r) => `${r.name} ${r.phone}`).join(', ')}. Verify details with local authorities before acting.`,
+    summary: `Demo-engine analysis (configure the Gemini proxy for full AI). Category: ${best.category}. Key risks: ${best.risks[0]} Immediate needs identified: ${best.needs.join('; ')}. First contacts: ${resources.slice(0, 3).map((r) => `${r.name} ${r.phone}`).join(', ')}. Verify details with local authorities before acting.`,
     category: best.category,
     urgency,
     confidence: bestScore === 0 ? 0.52 : Math.min(0.62 + bestScore * 0.09, 0.94),

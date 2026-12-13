@@ -1,13 +1,14 @@
 :root {
   --ink: #141210;
   --muted: #5d5750;
-  --faint: #8d867c;
+  /* Faint metadata text still needs WCAG AA contrast over the glass backdrop. */
+  --faint: #5d5750;
   --paper: #eef2f7;
-  --card: rgba(255, 255, 255, 0.58);
+  --card: rgba(255, 255, 255, 0.72);
   --line: rgba(255, 255, 255, 0.7);
   --line-soft: rgba(120, 110, 95, 0.16);
   --accent: #e8501a;
-  --accent-dark: #c93f10;
+  --accent-dark: #a83208;
   --accent-soft: rgba(255, 236, 224, 0.72);
   --teal: #0b6b62;
   --teal-soft: rgba(224, 244, 240, 0.78);
@@ -15,13 +16,23 @@
   --shadow: 0 8px 32px rgba(23, 34, 51, 0.09), 0 1px 0 rgba(255, 255, 255, 0.85) inset;
   --shadow-lg: 0 32px 80px rgba(23, 34, 51, 0.22), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
   --glass-blur: blur(26px) saturate(190%);
-  --glass-bg: rgba(255, 255, 255, 0.55);
+  --glass-bg: rgba(255, 255, 255, 0.68);
   --glass-bg-strong: rgba(255, 255, 255, 0.74);
 }
 
 * { box-sizing: border-box; }
 
 html { scroll-behavior: smooth; }
+
+/* Honour reduced-motion: no smooth scroll, no transitions/animations. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
 
 body {
   margin: 0;
@@ -210,10 +221,21 @@ textarea.report-input:focus {
 }
 .dropzone.dragging, .dropzone:hover { border-color: rgba(232, 80, 26, 0.65); background: rgba(255, 238, 228, 0.7); }
 .dropzone label { cursor: pointer; display: block; font-weight: 700; color: var(--ink); }
-/* Visually hidden but keyboard-focusable file input (label activates it) */
+/* Visually hidden but keyboard-focusable file input (label activates it).
+   Kept at 44px height so it meets target-size minimums; clipped visually. */
 .sr-only-input {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  position: absolute; width: 1px; height: 44px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.sr-only-input:focus-visible { outline: 3px solid rgba(232, 80, 26, 0.55); outline-offset: 3px; }
+
+/* Error alert (role="alert") — matches the error severities used inline. */
+.alert-box {
+  display: flex; gap: 9px; align-items: flex-start; margin-top: 14px;
+  background: rgba(254, 242, 242, 0.78);
+  -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(254, 202, 202, 0.95); color: #991b1b;
+  border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5;
 }
 .img-preview { border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.9); position: relative; box-shadow: var(--shadow); }
 .img-preview img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
@@ -628,6 +650,22 @@ textarea.report-input:focus {
 
 @media (prefers-reduced-transparency: reduce) {
   .sos-tile, .mode-inline, .mini-action, .location-chip, .step-check, .all-done { background: #fff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+
+/* Icon-only status pills (mobile nav hides labels) still need names. */
+.main-nav button { min-width: 44px; min-height: 44px; }
+
+/* Windows High Contrast / forced-colors: glass becomes opaque system surfaces. */
+@media (forced-colors: active) {
+  .card, .modal-panel, .topbar, .footer, .mini-box, .example-btn,
+  textarea.report-input, .search-input, .tab-btn, .filter-btn, .icon-btn, .btn-ghost,
+  .dropzone, .status-select, .lang-chip, .cat-badge, .mode-pill,
+  .sos-tile, .mode-inline, .mini-action, .location-chip, .step-check, .alert-box {
+    background: Canvas !important; color: CanvasText !important;
+    border-color: CanvasText !important;
+    forced-color-adjust: none;
+  }
+  .progress-fill, .insight-fill { background: Highlight !important; forced-color-adjust: none; }
 }
 
 @media (max-width: 720px) {

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import { AlertTriangle, CheckCircle2, FolderOpen, LifeBuoy, Sparkles } from 'lucide-react';
 import AnalyzePanel from './components/AnalyzePanel';
-import ReportsBoard from './components/ReportsBoard';
-import ResourcesGrid from './components/ResourcesGrid';
 import SosBar from './components/SosBar';
-import { hasGeminiKey } from './gemini';
+import { geminiLive } from './gemini';
 import { loadReports, saveReports } from './store';
 import type { Analysis, ReportRecord } from './types';
 import './styles.css';
+
+// Reports board + help directory load on demand — smaller first paint.
+const ReportsBoard = lazy(() => import('./components/ReportsBoard'));
+const ResourcesGrid = lazy(() => import('./components/ResourcesGrid'));
 
 type View = 'analyse' | 'reports' | 'resources';
 
@@ -34,7 +36,7 @@ export default function App() {
     setLatest(a);
     const record: ReportRecord = { ...a, status: 'Open', starred: a.urgency === 'critical', reporter: 'You (this device)' };
     setReports((prev) => [record, ...prev.filter((r) => r.id !== record.id)]);
-    notify(a.source === 'gemini' ? 'Gemini analysis ready — saved to your Reports board.' : 'Demo-engine analysis ready — saved to Reports. Add a Gemini key for full AI.');
+    notify(a.source === 'gemini' ? 'Gemini analysis ready — saved to your Reports board.' : 'Demo-engine analysis ready — saved to Reports. Configure the Gemini proxy for full AI.');
     // Bring result into view without a jarring jump on mobile.
     requestAnimationFrame(() => document.querySelector('.result-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   }
@@ -66,9 +68,9 @@ export default function App() {
             </button>
           </nav>
 
-          <span className={`mode-pill ${hasGeminiKey ? '' : 'demo'}`} role="status" aria-label={hasGeminiKey ? 'Live Gemini mode active' : 'Demo mode active'}>
+          <span className={`mode-pill ${geminiLive ? '' : 'demo'}`} role="status" aria-label={geminiLive ? 'Live Gemini mode active' : 'Demo mode active'}>
             <span className="pulse-dot" aria-hidden />
-            {hasGeminiKey ? 'Live • Gemini AI' : 'Demo mode • local engine'}
+            {geminiLive ? 'Live • Gemini AI' : 'Demo mode • local engine'}
           </span>
           <a className="call-btn" href="tel:112" aria-label="Call emergency number 112" style={{ marginLeft: 0 }}>
             <span aria-hidden style={{ fontWeight: 800 }}>112</span> Emergency
@@ -84,7 +86,7 @@ export default function App() {
                 {criticalCount > 0 ? 'Something needs your attention' : 'Report a problem. Get a plan.'}
               </h1>
               <span className="mode-inline">
-                {hasGeminiKey ? 'Gemini live' : 'Demo engine'} • {reports.length} saved
+                {geminiLive ? 'Gemini live' : 'Demo engine'} • {reports.length} saved
               </span>
             </div>
 
@@ -95,7 +97,7 @@ export default function App() {
               <span>
                 <b>If someone is in immediate danger, call 112 now</b> — don't wait for AI. Nexora triages and organises;
                 it never replaces emergency services, and AI output is never treated as a confirmed fact.
-                {hasGeminiKey ? '' : ' Demo Mode: results are labelled and the engine runs locally.'}
+                {geminiLive ? '' : ' Demo Mode: results are labelled and the engine runs locally.'}
               </span>
             </div>
 
@@ -103,8 +105,16 @@ export default function App() {
           </>
         )}
 
-        {view === 'reports' && <ReportsBoard reports={reports} onUpdate={setReports} notify={notify} />}
-        {view === 'resources' && <ResourcesGrid />}
+        {view === 'reports' && (
+          <Suspense fallback={<p role="status" style={{ padding: '30px 0' }}>Loading reports board…</p>}>
+            <ReportsBoard reports={reports} onUpdate={setReports} notify={notify} />
+          </Suspense>
+        )}
+        {view === 'resources' && (
+          <Suspense fallback={<p role="status" style={{ padding: '30px 0' }}>Loading help directory…</p>}>
+            <ResourcesGrid />
+          </Suspense>
+        )}
       </main>
 
       <footer className="footer">

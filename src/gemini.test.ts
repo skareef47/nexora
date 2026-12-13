@@ -79,3 +79,64 @@ describe('analyzeReport with no Gemini key/proxy configured', () => {
     }
   }, 15000);
 });
+
+describe('analyzeReport via the proxy (configured mode)', () => {
+  it('POSTs to the proxy and rebuilds call lists from the verified directory', async () => {
+    vi.stubEnv('VITE_GEMINI_PROXY_URL', 'http://localhost:8787/api/gemini');
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        analysis: {
+          headline: 'Fire in building',
+          summary: 'Smoke on second floor.',
+          category: 'Fire & Safety',
+          urgency: 'critical',
+          confidence: 0.95,
+          risks: ['smoke inhalation'],
+          needs: ['fire brigade'],
+          actionPlan: [{ title: 'Call 101/112', detail: 'Raise alarm', owner: 'Reporter', eta: '1 min' }],
+          contactsToCall: ['Invented Brigade — 5555555555'],
+        },
+        requestId: 'test-request-id',
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      vi.resetModules();
+      const { analyzeReport, geminiLive } = await import('./gemini');
+      expect(geminiLive).toBe(true);
+      const a = await analyzeReport('Fire and smoke in our building, people evacuating');
+      expect(a.source).toBe('gemini');
+      expect(a.category).toBe('Fire & Safety');
+      expect(a.urgency).toBe('critical');
+      // invented number from the payload must never reach the call list
+      expect(a.contactsToCall.join(' ')).not.toContain('5555555555');
+      expect(a.contactsToCall.join(' ')).toContain('112');
+      expect(a.contactsToCall.join(' ')).toContain('101');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('http://localhost:8787/api/gemini');
+      expect(init.method).toBe('POST');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 15000);
+
+  it('falls back to the demo engine when the proxy fails', async () => {
+    vi.stubEnv('VITE_GEMINI_PROXY_URL', 'http://localhost:8787/api/gemini');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })));
+    try {
+      vi.resetModules();
+      const { analyzeReport } = await import('./gemini');
+      const a = await analyzeReport('Children are stuck near the school, roads are blocked and water levels are rising.');
+      expect(a.source).toBe('demo-engine');
+      expect(a.category).toBe('Flood & Water');
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  }, 15000);
+});
