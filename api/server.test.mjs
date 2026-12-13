@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   handleAnalyze,
+  handleSync,
   sanitize,
+  sanitizeDamage,
+  sanitizeSyncReport,
+  buildDamagePrompt,
   parseModelJson,
   makeRateLimiter,
   originAllowed,
@@ -297,5 +301,104 @@ describe('handleAnalyze — upstream behaviour', () => {
     expect(res.status).toBe(200);
     expect(fetchFn.mock.calls[0][1].body).toContain('inline_data');
     expect(fetchFn.mock.calls[0][1].body).toContain('image/png');
+  });
+
+  it('routes mode:"damage" through the damage prompt + sanitiser', async () => {
+    const damageModel = {
+      category: 'Flood Damage',
+      severity: 'Severe',
+      observations: ['Water inside homes'],
+      hazards: ['Live wires'],
+      affectedInfrastructure: ['Homes'],
+      recommendedNextSteps: ['Evacuate'],
+      confidence: 0.82,
+      severityRationale: 'Deep water in homes',
+      limitations: 'Photo only',
+    };
+    const res = makeRes();
+    const fetchFn = vi.fn(okFetch(damageModel));
+    await handleAnalyze(
+      makeReq({ body: JSON.stringify({ mode: 'damage', text: 'houses flooded', image: { mimeType: 'image/png', data: 'aGVsbG8=' } }) }),
+      res,
+      deps({ fetchFn }),
+    );
+    expect(res.status).toBe(200);
+    const payload = JSON.parse(res.body);
+    expect(payload.assessment.category).toBe('Flood Damage');
+    expect(payload.assessment.severity).toBe('Severe');
+    expect(payload.analysis).toBeUndefined();
+    expect(fetchFn.mock.calls[0][1].body).toContain('damage-assessment');
+  });
+
+  it('requires a photo for damage mode', async () => {
+    const res = makeRes();
+    await handleAnalyze(
+      makeReq({ body: JSON.stringify({ mode: 'damage', text: 'no photo' }) }),
+      res,
+      deps(),
+    );
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('sanitizeDamage', () => {
+  it('allowlist-validates category/severity and clamps confidence', () => {
+    const out = sanitizeDamage({ category: 'Bogus', severity: 'Mega', confidence: 9 });
+    expect(out.category).toBe('Other Visible Damage');
+    expect(out.severity).toBe('Unable to Determine');
+    expect(out.confidence).toBe(1);
+    expect(sanitizeDamage({ confidence: 'x' }).confidence).toBe(0.4);
+  });
+
+  it('buildDamagePrompt forbids structural-integrity claims', () => {
+    expect(buildDamagePrompt('test')).toContain('NEVER claim precise structural integrity');
+  });
+});
+
+describe('handleSync — offline ingestion', () => {
+  const syncReport = {
+    id: 'NXR-SYNC1',
+    createdAt: '2026-12-13T09:00:00.000Z',
+    source: 'demo-engine',
+    originalText: 'Offline report text',
+    headline: 'Offline report',
+    summary: 'Queued offline',
+    category: 'General Help',
+    urgency: 'medium',
+    confidence: 0.6,
+    risks: [],
+    needs: [],
+    contactsToCall: ['Fake — 999'],
+  };
+
+  it('accepts a valid report and is idempotent on retry', async () => {
+    const body = JSON.stringify({ clientId: 'NXR-SYNC1', report: syncReport });
+    const first = makeRes();
+    await handleSync(makeReq({ body }), first, { isRateLimited: neverLimited });
+    expect(first.status).toBe(200);
+    expect(JSON.parse(first.body).duplicate).toBe(false);
+
+    const second = makeRes();
+    await handleSync(makeReq({ body }), second, { isRateLimited: neverLimited });
+    expect(second.status).toBe(200);
+    expect(JSON.parse(second.body).duplicate).toBe(true);
+  });
+
+  it('rejects mismatched clientId, missing report, and rate limits', async () => {
+    const mismatch = makeRes();
+    await handleSync(makeReq({ body: JSON.stringify({ clientId: 'OTHER', report: syncReport }) }), mismatch, { isRateLimited: neverLimited });
+    expect(mismatch.status).toBe(400);
+
+    const limited = makeRes();
+    await handleSync(makeReq({ body: JSON.stringify({ clientId: 'NXR-SYNC1', report: syncReport }) }), limited, { isRateLimited: () => true });
+    expect(limited.status).toBe(429);
+  });
+
+  it('sanitizeSyncReport drops model contacts and validates the id', () => {
+    expect(sanitizeSyncReport(null)).toBeNull();
+    expect(sanitizeSyncReport({})).toBeNull();
+    const out = sanitizeSyncReport({ ...syncReport, geo: { lat: 28.6, lng: 77.2 } });
+    expect(out.contactsToCall).toBeUndefined();
+    expect(out.geo).toEqual({ lat: 28.6, lng: 77.2 });
   });
 });

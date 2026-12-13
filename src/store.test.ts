@@ -1,31 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadReports, saveReports } from './store';
+import { makeReport } from './testFixtures';
 import type { ReportRecord } from './types';
 
 const KEYS = ['nexora-reports-v1', 'nexora-seeded-v1'];
-
-function makeReport(over: Partial<ReportRecord> = {}): ReportRecord {
-  return {
-    id: 'NXR-TEST',
-    createdAt: new Date().toISOString(),
-    source: 'demo-engine',
-    originalText: 'test',
-    language: 'en',
-    headline: 'Test',
-    summary: 'Summary',
-    category: 'General Help',
-    urgency: 'low',
-    confidence: 0.5,
-    risks: [],
-    needs: [],
-    actionPlan: [],
-    contactsToCall: ['National Emergency Number — 112'],
-    status: 'Open',
-    starred: false,
-    reporter: 'Tester',
-    ...over,
-  };
-}
 
 describe('store — first-load seeding', () => {
   beforeEach(() => {

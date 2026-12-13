@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 /**
  * Nexora Gemini proxy — keeps GEMINI_API_KEY on the server.
@@ -138,7 +139,9 @@ export async function handleAnalyze(req, res, deps = {}) {
   const image = body.image && typeof body.image === 'object' ? body.image : null;
   if (!text.trim() && !image) return send(res, 400, safeError('Empty report — send text and/or an image.'));
 
-  const parts = [{ text: buildPrompt(text) }];
+  const isDamage = body.mode === 'damage';
+  if (isDamage && !image) return send(res, 400, safeError('Damage assessment needs a photo.'));
+  const parts = [{ text: isDamage ? buildDamagePrompt(text) : buildPrompt(text) }];
   if (image) {
     const mimeType = MIME_ALLOWLIST.has(image.mimeType) ? image.mimeType : null;
     if (!mimeType) return send(res, 400, safeError('Unsupported image type. Use JPG, PNG, WebP or GIF.'));
@@ -179,6 +182,9 @@ export async function handleAnalyze(req, res, deps = {}) {
     return send(res, 502, safeError('Model returned unreadable output. The app will fall back to the local demo engine.'));
   }
 
+  if (isDamage) {
+    return send(res, 200, { assessment: sanitizeDamage(parsed), requestId: randomUUID() });
+  }
   return send(res, 200, { analysis: sanitize(parsed), requestId: randomUUID() });
 }
 
@@ -252,14 +258,146 @@ USER REPORT:
 ${text || '(image only — describe what you see and triage it)'}`;
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
+export function buildDamagePrompt(text) {
+  return `You are Nexora's damage-assessment assistant. Analyse the disaster photograph (and the reporter's note) and estimate ONLY visible physical damage.
+Return ONLY valid JSON (no markdown fences) with this exact shape:
+{
+  "category": one of ["Structural Damage","Flood Damage","Fire Damage","Road Damage","Infrastructure Damage","Agricultural Damage","Vehicle Damage","Other Visible Damage"],
+  "severity": one of ["Minor","Moderate","Severe","Critical","Unable to Determine"],
+  "observations": ["max 5 short strings describing only what is visibly damaged"],
+  "hazards": ["max 4 safety hazards visible or directly implied"],
+  "affectedInfrastructure": ["e.g. houses, road, bridge, power lines — only what you can see"],
+  "recommendedNextSteps": ["max 4 practical next steps"],
+  "confidence": number 0..1 (lower it when the photo is blurry, dark or ambiguous),
+  "severityRationale": "one sentence explaining why this severity",
+  "limitations": "one sentence: what cannot be determined from this photo"
+}
+Rules: NEVER claim precise structural integrity from an ordinary photo. If the image quality or content does not allow a judgement, use "Unable to Determine" and say so in limitations. Never invent locations, building names, numbers or causes. Never include phone numbers.
+
+REPORTER NOTE:
+${text || '(no note — judge from the photograph only)'}`;
+}
+
+const DAMAGE_CATEGORIES = new Set([
+  'Structural Damage', 'Flood Damage', 'Fire Damage', 'Road Damage',
+  'Infrastructure Damage', 'Agricultural Damage', 'Vehicle Damage', 'Other Visible Damage',
+]);
+const DAMAGE_SEVERITIES = new Set(['Minor', 'Moderate', 'Severe', 'Critical', 'Unable to Determine']);
+
+/** Whitelist-validate damage-assessment model output. */
+export function sanitizeDamage(p) {
+  const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+  const strList = (v, maxItems, maxLen) =>
+    (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.slice(0, maxLen)).slice(0, maxItems) : []);
+  return {
+    category: DAMAGE_CATEGORIES.has(p.category) ? p.category : 'Other Visible Damage',
+    severity: DAMAGE_SEVERITIES.has(p.severity) ? p.severity : 'Unable to Determine',
+    observations: strList(p.observations, 5, 300),
+    hazards: strList(p.hazards, 4, 300),
+    affectedInfrastructure: strList(p.affectedInfrastructure, 6, 200),
+    recommendedNextSteps: strList(p.recommendedNextSteps, 4, 300),
+    confidence:
+      typeof p.confidence === 'number' && Number.isFinite(p.confidence)
+        ? Math.min(1, Math.max(0.05, p.confidence))
+        : 0.4,
+    severityRationale: str(p.severityRationale, 600) || 'Severity estimated from visible damage in the photograph only.',
+    limitations: str(p.limitations, 600) || 'Preliminary visual estimate only — requires on-site verification by qualified personnel.',
+  };
+}
+
+/* ---------------- offline sync ingestion ---------------- */
+
+/**
+ * POST /api/sync — accepts queued offline reports (clientId idempotent).
+ * Validates the same way as the analyse endpoint; the server keeps an
+ * in-memory idempotency set + count (per-instance). Persistence beyond
+ * this process is the deployer's database — see README. The client keeps
+ * its own copy until the server confirms, so nothing is lost here.
+ */
+const syncedClientIds = new Set();
+
+export function sanitizeSyncReport(r) {
+  if (!r || typeof r !== 'object') return null;
+  const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const id = str(r.id, 40);
+  if (!id) return null;
+  const strList = (v, maxItems, maxLen) =>
+    (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.slice(0, maxLen)).slice(0, maxItems) : []);
+  const geo = r.geo && typeof r.geo === 'object' && Number.isFinite(Number(r.geo.lat)) && Number.isFinite(Number(r.geo.lng))
+    ? { lat: Number(r.geo.lat), lng: Number(r.geo.lng) }
+    : undefined;
+  return {
+    id,
+    createdAt: str(r.createdAt, 40) || new Date().toISOString(),
+    source: r.source === 'gemini' ? 'gemini' : 'demo-engine',
+    originalText: str(r.originalText, 2000),
+    headline: str(r.headline, 140),
+    summary: str(r.summary, 1200),
+    category: CATEGORIES.has(r.category) ? r.category : 'General Help',
+    urgency: URGENCIES.has(r.urgency) ? r.urgency : 'medium',
+    confidence: typeof r.confidence === 'number' ? Math.min(1, Math.max(0, r.confidence)) : 0.5,
+    risks: strList(r.risks, 6, 200),
+    needs: strList(r.needs, 6, 200),
+    // NOTE: contactsToCall rebuilt client-side from verified directory only; dropped here too.
+    geo,
+    incidentId: str(r.incidentId, 40) || undefined,
+  };
+}
+
+export async function handleSync(req, res, deps = {}) {
+  const rateLimited = deps.isRateLimited || defaultLimiter;
+  const cors = corsHeaders(req);
+  securityHeaders(res);
+  for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Max-Age': '86400',
+    });
+    return res.end();
+  }
+  if (req.method !== 'POST') return send(res, 405, safeError('Method not allowed'));
+  if (!originAllowed(req)) return send(res, 403, safeError('Origin not allowed.'));
+
+  const ip = clientIp(req);
+  if (rateLimited(ip)) return send(res, 429, safeError('Too many requests — please wait a minute.'));
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return send(res, 413, safeError('Request too large.'));
+    chunks.push(chunk);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    return send(res, 400, safeError('Invalid JSON body.'));
+  }
+
+  const clientId = typeof body.clientId === 'string' ? body.clientId.slice(0, 40) : '';
+  const report = sanitizeSyncReport(body.report);
+  if (!clientId || !report) return send(res, 400, safeError('Missing clientId or report.'));
+  if (clientId !== report.id) return send(res, 400, safeError('clientId must match the report id.'));
+
+  const duplicate = syncedClientIds.has(clientId);
+  if (!duplicate) syncedClientIds.add(clientId);
+  return send(res, 200, { ok: true, clientId, duplicate, syncedCount: syncedClientIds.size });
+}
+
+const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMainModule) {
   const server = createServer((req, res) => {
     if (req.url === '/api/health') {
       securityHeaders(res);
       for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v);
       return send(res, 200, { ok: true, geminiConfigured: Boolean(KEY), model: MODEL });
     }
-    if (req.url === '/api/gemini') {
+    if (req.url === '/api/gemini' || req.url === '/api/damage') {
       handleAnalyze(req, res).catch(() => {
         if (!res.headersSent) {
           securityHeaders(res);
@@ -268,8 +406,17 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}`) {
       });
       return;
     }
+    if (req.url === '/api/sync') {
+      handleSync(req, res).catch(() => {
+        if (!res.headersSent) {
+          securityHeaders(res);
+          send(res, 500, safeError('Sync error. Reports stay queued on the device.'));
+        }
+      });
+      return;
+    }
     securityHeaders(res);
-    return send(res, 404, { error: 'Not found. POST /api/gemini or GET /api/health.' });
+    return send(res, 404, { error: 'Not found. POST /api/gemini, /api/damage or /api/sync; GET /api/health.' });
   });
   server.listen(PORT, () => {
     console.log(`Nexora Gemini proxy on http://localhost:${PORT}  (key ${KEY ? 'configured' : 'MISSING — set GEMINI_API_KEY'})`);

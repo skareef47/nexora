@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import ResourcesGrid from './components/ResourcesGrid';
+import { VERIFIED_PHONE_DIGITS } from './testFixtures';
 
 describe('ResourcesGrid — verified help directory', () => {
   it('renders verified numbers with tel: links', () => {
@@ -31,12 +32,10 @@ describe('ResourcesGrid — verified help directory', () => {
 
   it('every call link dials a verified number', () => {
     render(<ResourcesGrid />);
-    const allowed = new Set(['112', '100', '101', '108', '1078', '181', '1098', '14567', '18001801104', '1033', '01123711551', '08322428802']);
     for (const link of screen.getAllByRole('link', { name: /^Call .* on / })) {
       const href = link.getAttribute('href') ?? '';
       expect(href.startsWith('tel:')).toBe(true);
-      expect(allowed.has(href.slice(4).replace(/\D/g, ''))).toBe(true);
+      expect(VERIFIED_PHONE_DIGITS.has(href.slice(4).replace(/\D/g, ''))).toBe(true);
     }
-    expect(vi.fn).toBeTruthy();
   });
 });

@@ -30,4 +30,13 @@ describe('Nexora app shell', () => {
     expect(links.length).toBeGreaterThanOrEqual(2);
     for (const l of links) expect(l.getAttribute('href')).toBe('tel:112');
   });
+
+  it('exposes navigation for all five advanced intelligence features', () => {
+    render(<App />);
+    expect(screen.getByRole('button', { name: /Incidents/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Damage AI/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Heatmap/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Public alerts/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Offline mode/ })).toBeTruthy();
+  });
 });

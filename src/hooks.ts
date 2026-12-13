@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import type { UiStrings } from './strings';
+import { STRINGS } from './strings';
 
 export interface AttachedImage {
   data: string;
@@ -15,17 +17,17 @@ export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
  * file into memory (FileReader → data URL). Errors are surfaced via the
  * `onError` callback so the parent can show them in its alert region.
  */
-export function useImageUpload(onError: (msg: string | null) => void) {
+export function useImageUpload(onError: (msg: string | null) => void, strings: UiStrings = STRINGS.en) {
   const [image, setImage] = useState<AttachedImage | null>(null);
   const [dragging, setDragging] = useState(false);
 
   function readImage(file: File) {
     if (!IMAGE_MIME_ALLOWLIST.has(file.type)) {
-      onError('Please choose an image file (JPG, PNG, WebP or GIF).');
+      onError(strings.errChooseImage);
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      onError('Image is larger than 8 MB — please compress or crop it.');
+      onError(strings.errImageLarge);
       return;
     }
     const reader = new FileReader();
@@ -35,15 +37,21 @@ export function useImageUpload(onError: (msg: string | null) => void) {
       setImage({ data, mimeType: file.type, url, name: file.name });
       onError(null);
     };
-    reader.onerror = () => onError('Could not read that image. Please try another file.');
+    reader.onerror = () => onError(strings.errImageRead);
     reader.readAsDataURL(file);
   }
 
   return { image, setImage, dragging, setDragging, readImage };
 }
 
-/** Browser Web Speech dictation (hi-IN). Stops automatically on unmount. */
-export function useVoiceInput(onTranscript: (text: string) => void, onError: (msg: string) => void) {
+/** Browser Web Speech dictation in the selected UI language. Stops automatically on unmount. */
+export function useVoiceInput(
+  onTranscript: (text: string) => void,
+  onError: (msg: string) => void,
+  options?: { strings?: UiStrings; locale?: string },
+) {
+  const strings = options?.strings ?? STRINGS.en;
+  const locale = options?.locale ?? 'en-IN';
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
@@ -55,7 +63,7 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
     const SR = (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition
       || (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
     if (!SR) {
-      onError('Voice input is not supported in this browser. Please type your report instead — Chrome on desktop/Android supports voice.');
+      onError(strings.errVoiceUnsupported);
       return;
     }
     try {
@@ -65,19 +73,19 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
         onerror: ((e: { error?: string }) => void) | null; onend: (() => void) | null;
         start: () => void; stop: () => void;
       };
-      rec.lang = 'hi-IN';
+      rec.lang = locale;
       rec.interimResults = false;
       rec.continuous = false;
       rec.onresult = (e) => {
         onTranscript(e.results[0][0].transcript);
       };
-      rec.onerror = () => { setListening(false); onError('Voice capture stopped. Check microphone permission, or type your report.'); };
+      rec.onerror = () => { setListening(false); onError(strings.errVoiceStopped); };
       rec.onend = () => setListening(false);
       recognitionRef.current = rec;
       rec.start();
       setListening(true);
     } catch {
-      onError('Could not start the microphone. Please type your report instead.');
+      onError(strings.errMicStart);
     }
   }
 
@@ -90,26 +98,31 @@ export function useVoiceInput(onTranscript: (text: string) => void, onError: (ms
 }
 
 /** GPS attach: builds a Google Maps link with coordinates/accuracy/timestamp. */
-export function useGeolocation(onError: (msg: string | null) => void) {
+export function useGeolocation(
+  onError: (msg: string | null) => void,
+  options?: { strings?: UiStrings; locale?: string },
+) {
+  const strings = options?.strings ?? STRINGS.en;
+  const locale = options?.locale ?? 'en-IN';
   const [location, setLocation] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
   function attachLocation(onLabel: (label: string) => void) {
     if (!navigator.geolocation) {
-      onError('Location is not available in this browser. Type your area/landmark instead.');
+      onError(strings.errLocationUnavailable);
       return;
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude, accuracy } = pos.coords;
-        const label = `📍 My location: https://maps.google.com/?q=${latitude.toFixed(6)},${longitude.toFixed(6)} (±${Math.round(accuracy)}m, GPS ${new Date().toLocaleTimeString('en-IN')})`;
+        const label = `📍 ${strings.myLocationPrefix}: https://maps.google.com/?q=${latitude.toFixed(6)},${longitude.toFixed(6)} (±${Math.round(accuracy)}m, GPS ${new Date().toLocaleTimeString(locale)})`;
         setLocation(label);
         onLabel(label);
         setLocating(false);
         onError(null);
       },
-      () => { setLocating(false); onError('Location permission denied. You can type your area and a nearby landmark instead.'); },
+      () => { setLocating(false); onError(strings.errLocationDenied); },
       { enableHighAccuracy: true, timeout: 10000 },
     );
   }
@@ -117,12 +130,12 @@ export function useGeolocation(onError: (msg: string | null) => void) {
   return { location, setLocation, locating, attachLocation };
 }
 
-/** Read a summary aloud (hi-IN for Devanagari text, en-IN otherwise). */
-export function speak(textToSpeak: string) {
+/** Read a summary aloud; uses the UI locale when given, else hi-IN for Devanagari text, en-IN otherwise. */
+export function speak(textToSpeak: string, locale?: string) {
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(textToSpeak);
-    u.lang = /[ऀ-ॿ]/.test(textToSpeak) ? 'hi-IN' : 'en-IN';
+    u.lang = locale ?? (/[ऀ-ॿ]/.test(textToSpeak) ? 'hi-IN' : 'en-IN');
     u.rate = 0.98;
     window.speechSynthesis.speak(u);
   } catch { /* speech unsupported — silent */ }

@@ -1,4 +1,5 @@
 import type { Analysis, Category, Urgency } from './types';
+import { CATEGORIES as CATEGORY_LIST, URGENCIES as URGENCY_LIST } from './types';
 import { analyzeLocally } from './demoEngine';
 import { matchResources } from './resources';
 
@@ -20,10 +21,11 @@ import { matchResources } from './resources';
 const PROXY_URL = (import.meta.env.VITE_GEMINI_PROXY_URL as string | undefined)?.trim() || '';
 
 export const geminiLive = Boolean(PROXY_URL);
+/** Kept as a compatibility alias; "live" now means "proxy configured". */
 export const hasGeminiKey = geminiLive;
 
-const CATEGORIES: Category[] = ['Flood & Water', 'Fire & Safety', 'Medical Emergency', 'Missing Person', 'Infrastructure Damage', 'Food & Shelter', 'Community Safety', 'General Help'];
-const URGENCIES: Urgency[] = ['critical', 'high', 'medium', 'low'];
+const CATEGORIES: readonly Category[] = CATEGORY_LIST;
+const URGENCIES: readonly Urgency[] = URGENCY_LIST;
 
 /** Validate + normalise whatever the proxy/model returns. Exported for tests. */
 export function normalizeModelAnalysis(parsed: Record<string, unknown>, text: string, fallback: Analysis): Analysis {

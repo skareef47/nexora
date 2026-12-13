@@ -85,18 +85,23 @@ src/
                    graceful fallback to the demo engine
   demoEngine.ts    Local rule-based triage (English + Hindi keywords) —
                    honest fallback, clearly labelled "Demo engine"
+  engineData.ts    Keyword profiles, headlines and urgency floors (pure data)
   hooks.ts         useImageUpload / useVoiceInput / useGeolocation / speak —
                    input behaviours extracted from the panel, each unit-testable
   resources.ts     Verified Indian emergency/support directory (single source of truth)
-  store.ts         localStorage persistence + seeded demo reports
-  utils.ts         Urgency metadata, timeAgo, date formatting
-  types.ts         Shared Analysis / ReportRecord / Resource types
+  reportText.ts    Share-text / WhatsApp / download builders shared by board + modal
+  seedData.ts      First-load demo reports (pure data)
+  store.ts         localStorage persistence + seed-once loading
+  utils.ts         Urgency metadata, timeAgo, date formatting, telHref
+  types.ts         Shared Analysis / ReportRecord / Resource types + CATEGORIES/URGENCIES
+  testFixtures.ts  Shared makeReport() fixture for the UI test suites
   components/
     AnalyzePanel.tsx   Text / Image / Voice inputs (APG tabs: roving tabindex,
                        Arrow/Home/End keys, labelled tabpanels) → analysis
     LatestResult.tsx   Memoised result card — urgency banner, tick-off plan,
                        verified call buttons, read-aloud/WhatsApp/go-to-reports
-    ReportsBoard.tsx   Filter/search/star/status, focus-trapped modal, shareable print-ready reports (lazy-loaded)
+    ReportsBoard.tsx   Filter/search/star/status board (lazy-loaded)
+    ReportModal.tsx    Print-ready field report with its own focus trap
     ResourcesGrid.tsx  Searchable verified help directory (lazy-loaded)
     SosBar.tsx         One-tap SOS tiles + live impact dashboard
   App.tsx          Shell, nav, emergency-first disclaimer; Reports/Resources code-split
@@ -131,7 +136,7 @@ Checked against the six Hack2Skill submission parameters:
 
 | Parameter | Evidence in this repo |
 |---|---|
-| **Code Quality** | Strict TypeScript (`strict` + `noUnusedLocals/Parameters`), **ESLint gate in CI** (typescript-eslint + react-hooks, `npm run lint`), responsibility-split modules (`demoEngine` / proxy-only `gemini` client / verified directory / `store` / `utils` / `hooks` / presentational components), injectable proxy deps for testability, zero `console.*`/`TODO` debt |
+| **Code Quality** | Strict TypeScript (`strict` + `noUnusedLocals/Parameters`), **ESLint gate in CI** (typescript-eslint + react-hooks, `npm run lint`), responsibility-split modules — data separated from logic (`engineData`/`seedData` vs `demoEngine`/`store`), `reportText` shared builders, `hooks` extracted input behaviours, central `CATEGORIES`/`URGENCIES` constants, styling in CSS classes (inline styles reserved for data-driven values), injectable proxy deps for testability, zero `console.*`/`TODO` debt |
 | **Security** | Browser **cannot** call Gemini directly — proxy-only code path, key server-side only (`GEMINI_API_KEY`, never `VITE_*`); proxy: origin allowlist, security headers on every response, streaming body cap, MIME rejection, rate limit, **generic sanitised errors (upstream details never forwarded)**; model phone numbers stripped at proxy *and* rebuilt from verified list client-side; zero `dangerouslySetInnerHTML`/`eval`; uploads validated (type + 8 MB) *before* read; tight CSP meta (`connect-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `vercel.json` headers, `rel="noreferrer"` on external WhatsApp link; `.env*` git-ignored (example committed) |
 | **Efficiency** | ReportsBoard + ResourcesGrid **code-split** with `React.lazy` + `Suspense` (smaller first paint; exact chunk sizes in the latest build log), result card `memo()`-ised, single CSS file, no backend round-trips for demo mode, `localStorage`-only persistence, static deploy anywhere |
 | **Testing** | Vitest + Testing Library + user-event across **8 suites**: engine triage (all 8 categories, Hindi/Hinglish, verified-number invariants), store (seed-once, roundtrip, corrupt-storage fallback), utils (`timeAgo` buckets, date formats, metadata), Gemini normalisation/trust-boundary + proxy-configured/fallback client paths, **APG tabs keyboard tests**, AnalysePanel (empty guard, flood flow, checklist, draft, GPS, image validation), ReportsBoard (filter/search/star/status/delete, focus-trapped modal), ResourcesGrid (filter/search/verified `tel:` links), App shell + SOS, and the **Node-side proxy suite** (`sanitize`, `parseModelJson`, rate limiter, origin/CORS, full `handleAnalyze` lifecycle with stubbed upstream: 400/403-free dev paths/405/413/429/502/503) — plus CI lint + proxy smoke test |

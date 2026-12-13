@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import AnalyzePanel from './components/AnalyzePanel';
+import SosBar from './components/SosBar';
+import { LanguageProvider } from './LanguageContext';
 import type { Analysis } from './types';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -25,7 +28,23 @@ describe('AnalyzePanel — empty submit guard', () => {
 
 describe('AnalyzePanel — examples + analyse flow (demo engine)', () => {
   it('one-tap flood example fills the textarea, then Analyse produces a critical result', async () => {
-    const { onAnalyzed } = renderPanel();
+    // Examples now live in the single side panel; drive them through SosBar
+    // wrapping the panel exactly as App does, then assert the full flow.
+    const onAnalyzed = vi.fn();
+    function Harness() {
+      const [panelPrefill, setPanelPrefill] = useState<{ text: string; nonce: number } | null>(null);
+      return (
+        <LanguageProvider>
+          <SosBar
+            reports={[]}
+            onPickExample={(text) => setPanelPrefill({ text, nonce: Date.now() })}
+          >
+            <AnalyzePanel onAnalyzed={onAnalyzed} latest={null} prefill={panelPrefill} />
+          </SosBar>
+        </LanguageProvider>
+      );
+    }
+    render(<Harness />);
     await userEvent.click(screen.getByRole('button', { name: /Children are stuck near the school/i }));
     const textarea = screen.getByLabelText(/Describe the problem in Hindi or English/i) as HTMLTextAreaElement;
     expect(textarea.value).toContain('Children are stuck near the school');

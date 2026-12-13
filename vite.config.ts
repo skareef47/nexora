@@ -8,6 +8,8 @@ export default defineConfig({
     // same-origin and the strict CSP (connect-src 'self') allows the call.
     proxy: {
       '/api/gemini': 'http://localhost:8787',
+      '/api/damage': 'http://localhost:8787',
+      '/api/sync': 'http://localhost:8787',
     },
   },
 });

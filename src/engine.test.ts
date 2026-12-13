@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { analyzeLocally, detectLanguage } from './demoEngine';
 import { matchResources, VERIFIED_RESOURCES } from './resources';
 
+const VERIFIED_PHONES = new Set(['112', '100', '101', '108', '1078', '181', '1098', '14567', '1800-180-1104', '1033', '011-23711551', '0832-2428802']);
+
 describe('demo engine — problem statement scenario', () => {
   it('triages the flood example as critical Flood & Water', () => {
     const a = analyzeLocally('Children are stuck near the school, roads are blocked and water levels are rising.');
@@ -37,8 +39,7 @@ describe('demo engine — problem statement scenario', () => {
 
 describe('verified resources — nothing fabricated', () => {
   it('every phone is a known public service number', () => {
-    const allowed = new Set(['112', '100', '101', '108', '1078', '181', '1098', '14567', '1800-180-1104', '1033', '011-23711551', '0832-2428802']);
-    for (const r of VERIFIED_RESOURCES) expect(allowed.has(r.phone), `${r.name} -> ${r.phone}`).toBe(true);
+    for (const r of VERIFIED_RESOURCES) expect(VERIFIED_PHONES.has(r.phone), `${r.name} -> ${r.phone}`).toBe(true);
   });
 
   it('flood category leads with 112', () => {
@@ -84,7 +85,6 @@ describe('demo engine — remaining categories', () => {
   });
 
   it('keeps every dialled number verified for all categories', () => {
-    const allowed = new Set(['112', '100', '101', '108', '1078', '181', '1098', '14567', '1800-180-1104', '1033', '011-23711551', '0832-2428802']);
     const texts = [
       'flood water rising, stuck',
       'fire smoke burning building',
@@ -99,7 +99,7 @@ describe('demo engine — remaining categories', () => {
       const a = analyzeLocally(t);
       for (const c of a.contactsToCall) {
         const phone = c.split('—').pop()?.trim();
-        expect(allowed.has(phone ?? ''), `${t} -> ${c}`).toBe(true);
+        expect(VERIFIED_PHONES.has(phone ?? ''), `${t} -> ${c}`).toBe(true);
       }
       expect(a.contactsToCall[0]).toContain('112');
       expect(a.confidence).toBeGreaterThanOrEqual(0);

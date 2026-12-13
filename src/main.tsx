@@ -9,3 +9,13 @@ createRoot(rootEl).render(
     <App />
   </React.StrictMode>,
 );
+
+// Offline shell: cache the app so it still opens with no network.
+// Registration failures are non-fatal (dev mode, unsupported browsers).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* offline cache unavailable — app still works online */
+    });
+  });
+}

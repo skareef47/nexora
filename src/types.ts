@@ -1,4 +1,7 @@
 export type Urgency = 'critical' | 'high' | 'medium' | 'low';
+
+export const URGENCIES: readonly Urgency[] = ['critical', 'high', 'medium', 'low'];
+
 export type Category =
   | 'Flood & Water'
   | 'Fire & Safety'
@@ -8,6 +11,17 @@ export type Category =
   | 'Food & Shelter'
   | 'Community Safety'
   | 'General Help';
+
+export const CATEGORIES: readonly Category[] = [
+  'Flood & Water',
+  'Fire & Safety',
+  'Medical Emergency',
+  'Missing Person',
+  'Infrastructure Damage',
+  'Food & Shelter',
+  'Community Safety',
+  'General Help',
+];
 
 export interface ActionStep {
   title: string;
@@ -50,4 +64,8 @@ export interface ReportRecord extends Analysis {
   status: 'Open' | 'In progress' | 'Resolved';
   starred: boolean;
   reporter: string;
+  /** Confirmed incident group (Feature: duplicate detection). Undefined = singleton. */
+  incidentId?: string;
+  /** GPS captured at report time (lat/lng). Used by heatmap + geo alerts. */
+  geo?: { lat: number; lng: number; accuracy?: number };
 }

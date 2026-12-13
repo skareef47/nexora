@@ -2,30 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import ReportsBoard from './components/ReportsBoard';
-import type { ReportRecord } from './types';
-
-function makeReport(over: Partial<ReportRecord> = {}): ReportRecord {
-  return {
-    id: 'NXR-TEST1',
-    createdAt: new Date().toISOString(),
-    source: 'demo-engine',
-    originalText: 'children stuck near school',
-    language: 'en',
-    headline: 'Flooding reported — rescue needed',
-    summary: 'Water rising near the school.',
-    category: 'Flood & Water',
-    urgency: 'critical',
-    confidence: 0.85,
-    risks: ['drowning'],
-    needs: ['rescue boat'],
-    actionPlan: [{ title: 'Call 112', detail: 'Now', owner: 'Reporter', eta: 'now' }],
-    contactsToCall: ['National Emergency Number — 112'],
-    status: 'Open',
-    starred: false,
-    reporter: 'You (this device)',
-    ...over,
-  };
-}
+import { makeReport } from './testFixtures';
 
 describe('ReportsBoard — filters, search, star, status, delete', () => {
   it('filters by Critical and searches by text', async () => {
