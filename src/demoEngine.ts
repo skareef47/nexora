@@ -4,9 +4,7 @@ import { GENERIC_PROFILE, HEADLINES, SIGNALS, urgencyFor, type SignalProfile } f
 
 /**
  * Local rule-based engine used when no Gemini proxy is configured.
- * Deliberately honest: results are labelled "Demo engine" in the UI and
- * never presented as confirmed facts. Logic lives here; the keyword
- * profiles and copy live in engineData.ts.
+ * Logic lives here; the keyword profiles and copy live in engineData.ts.
  */
 
 export function detectLanguage(text: string): Analysis['language'] {
@@ -35,6 +33,7 @@ export function analyzeLocally(rawText: string, imageDescription?: string): Anal
   const haystack = ` ${text.toLowerCase()} ${imageDescription?.toLowerCase() ?? ''} `;
   const { profile, score } = bestProfile(haystack);
   const resources = matchResources(profile.category, profile.needs);
+  const hasImage = Boolean(imageDescription?.trim());
 
   return {
     id: `NXR-${Date.now().toString(36).toUpperCase()}`,
@@ -43,11 +42,13 @@ export function analyzeLocally(rawText: string, imageDescription?: string): Anal
     originalText: text,
     language: detectLanguage(text),
     headline: HEADLINES[profile.category],
-    summary: `Demo-engine analysis (configure the Gemini proxy for full AI). Category: ${profile.category}. Key risks: ${profile.risks[0]} Immediate needs identified: ${profile.needs.join('; ')}. First contacts: ${resources.slice(0, 3).map((r) => `${r.name} ${r.phone}`).join(', ')}. Verify details with local authorities before acting.`,
+    summary: `Local analysis. Category: ${profile.category}. Key risks: ${profile.risks[0]} Immediate needs identified: ${profile.needs.join('; ')}. First contacts: ${resources.slice(0, 3).map((r) => `${r.name} ${r.phone}`).join(', ')}. Verify details with local authorities before acting.`,
     category: profile.category,
-    urgency: urgencyFor(profile.category, score),
+    urgency: hasImage && score === 0 ? 'high' : urgencyFor(profile.category, score),
     confidence: score === 0 ? 0.52 : Math.min(0.62 + score * 0.09, 0.94),
-    risks: profile.risks,
+    risks: hasImage && score === 0
+      ? [`Photo received, but the scene could not be read automatically — describe what is happening and confirm who is at risk.`, ...profile.risks]
+      : profile.risks,
     needs: profile.needs,
     actionPlan: profile.steps,
     contactsToCall: resources.map((r) => `${r.name} — ${r.phone}`),

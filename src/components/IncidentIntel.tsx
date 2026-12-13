@@ -76,8 +76,6 @@ export default function IncidentIntel({ reports, onUpdate, onOpenReport, notify 
     flash(s.incDetachedMsg);
   }
 
-  const selectedGroup = selected ? groups.find((g) => g.incidentId === selected) : null;
-
   return (
     <section aria-labelledby="inc-title">
       <h2 id="inc-title" className="serif section-gap-top no-margin">{s.incTitle}</h2>

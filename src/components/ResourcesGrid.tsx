@@ -3,6 +3,7 @@ import { BadgeCheck, PhoneCall, Search } from 'lucide-react';
 import { VERIFIED_RESOURCES } from '../resources';
 import { telHref } from '../utils';
 import { useLanguage } from '../LanguageContext';
+import type { Resource } from '../types';
 import type { UiStrings } from '../strings';
 
 /** Filter ids compare against the canonical `r.type`; labels are translated. */
@@ -15,10 +16,12 @@ const TYPE_FILTERS: readonly { id: 'All' | ResourceType; label: keyof UiStrings 
 type ResourceType = 'Emergency' | 'Helpline' | 'NGO';
 type TypeFilter = (typeof TYPE_FILTERS)[number]['id'];
 
-const TYPE_LABEL_KEY: Record<ResourceType, keyof UiStrings> = {
+const TYPE_LABEL_KEY: Record<Resource['type'], keyof UiStrings> = {
   Emergency: 'rEmergency',
-  Helpline: 'rHelpline',
   NGO: 'rNgo',
+  Shelter: 'rShelter',
+  Hospital: 'rHospital',
+  Helpline: 'rHelpline',
 };
 
 export default function ResourcesGrid() {

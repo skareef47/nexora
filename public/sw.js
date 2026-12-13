@@ -7,7 +7,7 @@
  *    Gemini calls always hit the network; offline failures stay queued.
  * Bump CACHE_VERSION when the shell changes.
  */
-const CACHE_VERSION = 'nexora-shell-v1';
+const CACHE_VERSION = 'nexora-shell-v2';
 const SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

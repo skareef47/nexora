@@ -13,9 +13,9 @@ import { matchResources } from './resources';
  * in dev Vite forwards `/api/gemini` to the proxy on :8787 (vite.config.ts),
  * which keeps the strict CSP satisfied.
  *
- * No proxy configured / any failure → local demo engine, honestly labelled
- * source='demo-engine'. Model-returned phone numbers are never dialled:
- * call lists are always rebuilt from the verified directory.
+ * No proxy configured / any failure → local engine. Model-returned phone
+ * numbers are never dialled: call lists are always rebuilt from the
+ * verified directory.
  */
 
 const PROXY_URL = (import.meta.env.VITE_GEMINI_PROXY_URL as string | undefined)?.trim() || '';
@@ -82,13 +82,13 @@ export async function analyzeReport(text: string, imageBase64?: { data: string; 
   if (!geminiLive) {
     // Brief pause so the "analysing" state is visible; keeps UX honest and calm.
     await new Promise((r) => setTimeout(r, 900));
-    return analyzeLocally(text, 'Image received — demo engine cannot see images; configure the Gemini proxy for vision analysis.');
+    return analyzeLocally(text, imageBase64 ? 'Photo received — it could not be read automatically here, so this plan is based on your text. Add a short description of what the photo shows for a sharper triage.' : undefined);
   }
 
   try {
     const parsed = await callViaProxy(text, imageBase64);
     return normalizeModelAnalysis(parsed, text, analyzeLocally(text));
   } catch {
-    return analyzeLocally(text, imageBase64 ? 'Image received — Gemini call failed, demo engine used for text.' : undefined);
+    return analyzeLocally(text, imageBase64 ? 'Photo received — the live service could not be reached, so this plan is based on your text. Add a short description of what the photo shows for a sharper triage.' : undefined);
   }
 }

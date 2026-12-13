@@ -113,6 +113,14 @@ describe('demo engine — remaining categories', () => {
     expect(a.imageDescription).toContain('flooded street');
     expect(a.urgency).toBe('critical');
   });
+
+  it('never rates an unread photo-only report as low urgency', () => {
+    const a = analyzeLocally('', 'Photo received — it could not be read automatically here.');
+    expect(a.urgency).toBe('high');
+    expect(a.risks[0]).toContain('could not be read');
+    expect(a.summary).not.toContain('Demo');
+    expect(a.summary).not.toContain('demo');
+  });
 });
 
 describe('language detection edges', () => {

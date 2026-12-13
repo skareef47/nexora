@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, CloudOff, PhoneCall, RefreshCw, Trash2 } from 'lucide-react';
-import type { ReportRecord } from '../types';
 import { formatDateTime, telHref } from '../utils';
 import { OFFLINE_GUIDES } from '../offlineGuides';
 import {

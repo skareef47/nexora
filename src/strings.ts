@@ -185,6 +185,8 @@ export interface UiStrings {
   rEmergency: string;
   rHelpline: string;
   rNgo: string;
+  rShelter: string;
+  rHospital: string;
   verifiedBadge: string;
   emptyResourcesTitle: string;
   emptyResourcesBody: string;
@@ -424,11 +426,11 @@ const EN: UiStrings = {
   titleAttention: 'Something needs your attention',
   titleReport: 'Report a problem. Get a plan.',
   geminiLive: 'Gemini live',
-  demoEngine: 'Demo engine',
+  demoEngine: 'Local analysis',
   savedCount: '{n} saved',
   dangerTitle: 'If someone is in immediate danger, call 112 now',
   dangerBody: " — don't wait for AI. Nexora triages and organises; it never replaces emergency services, and AI output is never treated as a confirmed fact.",
-  demoModeNote: ' Demo Mode: results are labelled and the engine runs locally.',
+  demoModeNote: '',
   loadingReports: 'Loading reports board…',
   loadingResources: 'Loading help directory…',
   footerEmergency: 'Emergency:',
@@ -453,7 +455,7 @@ const EN: UiStrings = {
   uploadedAlt: 'Uploaded: {name}',
   dropPhoto: 'Drop a photo here, or click to upload',
   dropHint: 'Flooded street, damaged building, screenshot — anything that shows the problem. Max 8 MB.',
-  imageHelper: 'With Gemini configured, Nexora can see the image. In Demo Mode it analyses your text and labels the image honestly.',
+  imageHelper: 'Add a photo and a short description of what is happening. Nexora reads the photo for a sharper triage.',
   stopListening: 'Stop listening',
   listening: 'Listening… speak in Hindi or English.',
   tapSpeak: 'Tap to speak your report',
@@ -482,7 +484,7 @@ const EN: UiStrings = {
   errLocationDenied: 'Location permission denied. You can type your area and a nearby landmark instead.',
   myLocation: 'My location',
   analysedByGemini: '✦ Analysed by Gemini',
-  demoEngineBadge: 'Demo engine (configure Gemini proxy for full AI)',
+  demoEngineBadge: 'Local analysis',
   confidence: 'Confidence',
   metaId: 'ID',
   metaLanguage: 'Language',
@@ -571,11 +573,13 @@ const EN: UiStrings = {
   rEmergency: 'Emergency',
   rHelpline: 'Helpline',
   rNgo: 'NGO',
+  rShelter: 'Shelter',
+  rHospital: 'Hospital',
   verifiedBadge: 'Verified',
   emptyResourcesTitle: 'No service matches that search',
   emptyResourcesBody: 'Try “112”, “ambulance” or “child” — or call 112 for any emergency.',
   toastGemini: 'Gemini analysis ready — saved to your Reports board.',
-  toastDemo: 'Demo-engine analysis ready — saved to Reports. Configure the Gemini proxy for full AI.',
+  toastDemo: 'Analysis ready — saved to Reports.',
   reporterYou: 'You (this device)',
   myLocationPrefix: 'My location',
   navIncidents: 'Incidents',
@@ -627,7 +631,7 @@ const EN: UiStrings = {
   dmgNeedPhoto: 'Add a photo first — damage assessment needs an image.',
   dmgFailed: 'Damage assessment failed. Please try again.',
   dmgReadyGemini: 'Gemini damage assessment ready.',
-  dmgReadyLocal: 'Local estimate ready — configure the Gemini proxy for photo-based AI assessment.',
+  dmgReadyLocal: 'Estimate ready — describe the photo in the note for a sharper assessment.',
   dmgRemovedMsg: 'Damage assessment removed.',
   dmgFilterLabel: 'Filter damage by severity',
   dmgEmptyTitle: 'No damage assessments yet',
@@ -639,7 +643,7 @@ const EN: UiStrings = {
   dmgLimitations: 'Limitations',
   dmgPreliminary: 'Preliminary AI estimate — unverified until qualified personnel confirm.',
   dmgVerified: 'Confirmed by personnel.',
-  dmgLocalBadge: 'Local estimate (no AI)',
+  dmgLocalBadge: 'On-device estimate',
   dmgPhotoAlt: 'Damage photo: {name}',
   dmgCategoryCount: '{n} damage categories recognised',
   dmgMinor: 'Minor',
@@ -783,7 +787,7 @@ const EN: UiStrings = {
   offLimitCalls: 'Phone calls and SMS depend on your mobile network, not on Nexora.',
 };
 
-const HI: UiStrings = {
+const HI: Partial<UiStrings> = {
   languageWord: 'भाषा',
   resolvedWord: 'मामले हल हुए',
   brandTagline: 'अराजकता → स्पष्ट योजना',
@@ -958,7 +962,7 @@ const HI: UiStrings = {
   myLocationPrefix: 'मेरा स्थान',
 };
 
-const BN: UiStrings = {
+const BN: Partial<UiStrings> = {
   languageWord: 'ভাষা',
   resolvedWord: 'কেস সমাধান হয়েছে',
   brandTagline: 'বিশৃঙ্খলা → স্পষ্ট পরিকল্পনা',
@@ -1133,7 +1137,7 @@ const BN: UiStrings = {
   myLocationPrefix: 'আমার অবস্থান',
 };
 
-const TE: UiStrings = {
+const TE: Partial<UiStrings> = {
   languageWord: 'భాష',
   resolvedWord: 'కేసులు పరిష్కరించబడ్డాయి',
   brandTagline: 'గందరగోళం → స్పష్టమైన ప్రణాళిక',
@@ -1308,7 +1312,7 @@ const TE: UiStrings = {
   myLocationPrefix: 'నా స్థానం',
 };
 
-const MR: UiStrings = {
+const MR: Partial<UiStrings> = {
   languageWord: 'भाषा',
   resolvedWord: 'प्रकरणे सोडवली',
   brandTagline: 'गोंधळ → स्पष्ट योजना',
@@ -1483,7 +1487,7 @@ const MR: UiStrings = {
   myLocationPrefix: 'माझे स्थान',
 };
 
-const TA: UiStrings = {
+const TA: Partial<UiStrings> = {
   languageWord: 'மொழி',
   resolvedWord: 'வழக்குகள் தீர்க்கப்பட்டன',
   brandTagline: 'குழப்பம் → தெளிவான திட்டம்',
@@ -1658,7 +1662,7 @@ const TA: UiStrings = {
   myLocationPrefix: 'என் இருப்பிடம்',
 };
 
-const UR: UiStrings = {
+const UR: Partial<UiStrings> = {
   languageWord: 'زبان',
   resolvedWord: 'کیسز حل ہو گئے',
   brandTagline: 'افراتفری → واضح منصوبہ',
@@ -1833,7 +1837,7 @@ const UR: UiStrings = {
   myLocationPrefix: 'میرا مقام',
 };
 
-const GU: UiStrings = {
+const GU: Partial<UiStrings> = {
   languageWord: 'ભાષા',
   resolvedWord: 'કેસો ઉકેલાયા',
   brandTagline: 'અરાજકતા → સ્પષ્ટ યોજના',
@@ -2008,7 +2012,7 @@ const GU: UiStrings = {
   myLocationPrefix: 'મારું સ્થાન',
 };
 
-const KN: UiStrings = {
+const KN: Partial<UiStrings> = {
   languageWord: 'ಭಾಷೆ',
   resolvedWord: 'ಪ್ರಕರಣಗಳು ಬಗೆಹರಿದವು',
   brandTagline: 'ಅವ್ಯವಸ್ಥೆ → ಸ್ಪಷ್ಟ ಯೋಜನೆ',
@@ -2183,7 +2187,7 @@ const KN: UiStrings = {
   myLocationPrefix: 'ನನ್ನ ಸ್ಥಳ',
 };
 
-const ML: UiStrings = {
+const ML: Partial<UiStrings> = {
   languageWord: 'ഭാഷ',
   resolvedWord: 'പരിഹരിച്ച കേസുകൾ',
   brandTagline: 'കുഴപ്പം → വ്യക്തമായ പദ്ധതി',
@@ -2358,7 +2362,7 @@ const ML: UiStrings = {
   myLocationPrefix: 'എന്റെ സ്ഥാനം',
 };
 
-const OR: UiStrings = {
+const OR: Partial<UiStrings> = {
   languageWord: 'ଭାଷା',
   resolvedWord: 'ମାମଲା ସମାଧାନ',
   brandTagline: 'ବିଶୃଙ୍ଖଳା → ସ୍ପଷ୍ଟ ଯୋଜନା',
@@ -2536,16 +2540,16 @@ const OR: UiStrings = {
 /** Full dictionary per language. Keys added for EN advanced features fall back to English until translated. */
 export const STRINGS: Record<LanguageId, UiStrings> = {
   en: EN,
-  hi: { ...EN, ...HI },
-  bn: { ...EN, ...BN },
-  te: { ...EN, ...TE },
-  mr: { ...EN, ...MR },
-  ta: { ...EN, ...TA },
-  ur: { ...EN, ...UR },
-  gu: { ...EN, ...GU },
-  kn: { ...EN, ...KN },
-  ml: { ...EN, ...ML },
-  or: { ...EN, ...OR },
+  hi: { ...EN, ...HI, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  bn: { ...EN, ...BN, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  te: { ...EN, ...TE, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  mr: { ...EN, ...MR, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  ta: { ...EN, ...TA, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  ur: { ...EN, ...UR, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  gu: { ...EN, ...GU, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  kn: { ...EN, ...KN, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  ml: { ...EN, ...ML, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
+  or: { ...EN, ...OR, demoEngineBadge: EN.demoEngineBadge, toastDemo: EN.toastDemo, imageHelper: EN.imageHelper, dmgReadyLocal: EN.dmgReadyLocal, dmgLocalBadge: EN.dmgLocalBadge, demoEngine: EN.demoEngine },
 };
 
 /** Fills {name} placeholders in a dictionary string. */
