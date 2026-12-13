@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # The proxy must at least parse and boot without a key (503s, never crashes).
+      - name: Smoke-test Gemini proxy
+        run: |
+          npm run dev:proxy &
+          sleep 2
+          curl -sf http://localhost:8787/api/health
+          kill %1

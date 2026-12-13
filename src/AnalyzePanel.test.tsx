@@ -1,0 +1,118 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import AnalyzePanel from './components/AnalyzePanel';
+import type { Analysis } from './types';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+function renderPanel() {
+  const onAnalyzed = vi.fn();
+  const utils = render(<AnalyzePanel onAnalyzed={onAnalyzed} latest={null} />);
+  return { ...utils, onAnalyzed };
+}
+
+describe('AnalyzePanel — empty submit guard', () => {
+  it('shows an alert and does not analyse when there is no text and no image', async () => {
+    const { onAnalyzed } = renderPanel();
+    const textarea = screen.getByLabelText(/Describe the problem in Hindi or English/i);
+    fireEvent.change(textarea, { target: { value: '   ' } });
+    await userEvent.click(screen.getByRole('button', { name: /Analyse & build action plan/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Describe the problem first/i);
+    expect(onAnalyzed).not.toHaveBeenCalled();
+  });
+});
+
+describe('AnalyzePanel — examples + analyse flow (demo engine)', () => {
+  it('one-tap flood example fills the textarea, then Analyse produces a critical result', async () => {
+    const { onAnalyzed } = renderPanel();
+    await userEvent.click(screen.getByRole('button', { name: /Children are stuck near the school/i }));
+    const textarea = screen.getByLabelText(/Describe the problem in Hindi or English/i) as HTMLTextAreaElement;
+    expect(textarea.value).toContain('Children are stuck near the school');
+
+    await userEvent.click(screen.getByRole('button', { name: /Analyse & build action plan/i }));
+    await waitFor(() => expect(onAnalyzed).toHaveBeenCalledTimes(1), { timeout: 8000 });
+    const result = onAnalyzed.mock.calls[0][0] as Analysis;
+    expect(result.category).toBe('Flood & Water');
+    expect(result.urgency).toBe('critical');
+    expect(result.source).toBe('demo-engine');
+  }, 15000);
+});
+
+describe('AnalyzePanel — result checklist', () => {
+  const latest: Analysis = {
+    id: 'NXR-TEST1',
+    createdAt: new Date().toISOString(),
+    source: 'demo-engine',
+    originalText: 'test report',
+    language: 'en',
+    headline: 'Test headline',
+    summary: 'Test summary.',
+    category: 'Flood & Water',
+    urgency: 'critical',
+    confidence: 0.8,
+    risks: ['risk one'],
+    needs: ['boat'],
+    actionPlan: [
+      { title: 'Call emergency services', detail: 'Dial 112 now', owner: 'Reporter', eta: 'now' },
+      { title: 'Move to high ground', detail: 'With children', owner: 'Reporter', eta: '10 min' },
+    ],
+    contactsToCall: ['National Emergency Number — 112'],
+  };
+
+  it('ticking a step updates pressed state and progress', async () => {
+    render(<AnalyzePanel onAnalyzed={vi.fn()} latest={latest} />);
+    const step = screen.getByRole('button', { name: /Mark step done: Call emergency services/i });
+    expect(step).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(step);
+    expect(step).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/1\/2 done \(50%\)/)).toBeTruthy();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  });
+});
+
+describe('AnalyzePanel — draft + GPS', () => {
+  it('autosaves the draft to localStorage and clears it', async () => {
+    localStorage.removeItem('nexora-draft-v1');
+    renderPanel();
+    const textarea = screen.getByLabelText(/Describe the problem in Hindi or English/i);
+    fireEvent.change(textarea, { target: { value: 'Road collapsed near market' } });
+    await waitFor(() => expect(localStorage.getItem('nexora-draft-v1')).toContain('Road collapsed'));
+    await userEvent.click(screen.getByRole('button', { name: /^Clear$/i }));
+    await waitFor(() => expect(localStorage.getItem('nexora-draft-v1')).toBeNull());
+  });
+
+  it('attaches GPS coordinates to the report text', async () => {
+    const getCurrentPosition = vi.fn((ok: (p: unknown) => void) => {
+      ok({ coords: { latitude: 15.4909, longitude: 73.8278, accuracy: 12 } });
+    });
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+    renderPanel();
+    await userEvent.click(screen.getByRole('button', { name: /Attach GPS location/i }));
+    await waitFor(() => expect(getCurrentPosition).toHaveBeenCalled());
+    expect((await screen.findAllByText(/My location: https:\/\/maps\.google\.com/)).length).toBeGreaterThan(0);
+    const textarea = screen.getByLabelText(/Describe the problem in Hindi or English/i) as HTMLTextAreaElement;
+    expect(textarea.value).toContain('15.490900');
+  });
+});
+
+describe('AnalyzePanel — image validation', () => {
+  it('rejects non-image files and files over 8 MB', async () => {
+    const { container } = renderPanel();
+    await userEvent.click(screen.getByRole('tab', { name: /Image \/ Screenshot/i }));
+    const input = container.querySelector('#image-upload') as HTMLInputElement;
+    expect(input).toBeTruthy();
+
+    const notImage = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [notImage] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/choose an image file/i);
+
+    const huge = new File([new Uint8Array(9 * 1024 * 1024)], 'huge.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [huge] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/larger than 8 MB/i);
+    await flush();
+  });
+});
